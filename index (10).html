@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mayami</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #f0fdf4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: #333;
+        }
+        #game-container {
+            width: 100%;
+            max-width: 900px;
+            height: 650px;
+            background: linear-gradient(to bottom, #7dd3fc 0%, #bae6fd 40%, #fef08a 45%, #fde047 100%);
+            border: 8px solid #ca8a04;
+            border-radius: 20px;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 20px 25px -5px rgb(0 0 0 / 0.1);
+        }
+        /* Верхняя панель */
+        #top-bar {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            height: 60px;
+            background: rgba(255, 255, 255, 0.9);
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1);
+            z-index: 10;
+        }
+        .stat { font-size: 18px; font-weight: bold; display: flex; align-items: center; gap: 5px; }
+        .stat-coins { color: #d97706; }
+        .stat-level { color: #1d4ed8; }
+        #xp-bar-container {
+            width: 200px;
+            height: 16px;
+            background: #e5e7eb;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 1px solid #9ca3af;
+        }
+        #xp-bar { width: 0%; height: 100%; background: linear-gradient(to right, #22c55e, #16a34a); transition: width 0.3s; }
+        
+        /* Зона пляжа */
+        #beach-area {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            padding-top: 90px;
+        }
+        .sea { position: absolute; top: 0; left: 0; width: 100%; height: 42%; pointer-events: none; }
+
+        /* Объекты на пляже */
+        .placed-item {
+            position: absolute;
+            font-size: 40px;
+            animation: float 3s ease-in-out infinite;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .placed-item:active { transform: scale(1.2); }
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        /* Туристы */
+        .guest {
+            position: absolute;
+            font-size: 35px;
+            cursor: pointer;
+            animate: walk 10s linear;
+            animation: bounce 0.5s ease-in-out infinite alternate;
+        }
+        @keyframes bounce {
+            from { transform: translateY(0); }
+            to { transform: translateY(-4px); }
+        }
+
+        /* Панель магазина (справа) */
+        #shop-panel {
+            position: absolute;
+            top: 90px;
+            right: 15px;
+            bottom: 15px;
+            width: 280px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 12px;
+            box-shadow: -4px 4px 10px rgb(0 0 0 / 0.05);
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            overflow-y: auto;
+            z-index: 10;
+            border: 2px solid #e2e8f0;
+        }
+        #shop-panel h3 { text-align: center; margin-bottom: 5px; color: #0f172a; font-size: 16px; }
+        .shop-item {
+            background: #f8fafc;
+            border: 2px solid #cbd5e1;
+            border-radius: 8px;
+            padding: 8px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            position: relative;
+        }
+        .shop-item.locked { opacity: 0.6; background: #edf2f7; }
+        .shop-icon { font-size: 30px; }
+        .shop-info { flex-grow: 1; display: flex; flex-direction: column; gap: 2px; }
+        .shop-name { font-weight: bold; font-size: 13px; }
+        .shop-cost { color: #b45309; font-size: 12px; font-weight: 600; }
+        .shop-income { color: #16a34a; font-size: 11px; }
+        .buy-btn {
+            background: #0284c7;
+            color: white;
+            border: none;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-weight: bold;
+            font-size: 12px;
+            cursor: pointer;
+        }
+        .buy-btn:hover { background: #0369a1; }
+        .buy-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
+        .lock-text { position: absolute; right: 10px; background: #64748b; color: white; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: bold; }
+
+        /* Всплывающие цифры дохода */
+        .floating-text {
+            position: absolute;
+            font-weight: bold;
+            color: #15803d;
+            font-size: 20px;
+            pointer-events: none;
+            animation: riseUp 0.8s ease-out forwards;
+            z-index: 20;
+        }
+        @keyframes riseUp {
+            0% { opacity: 1; transform: translateY(0); }
+            100% { opacity: 0; transform: translateY(-30px); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <!-- Верхний интерфейс -->
+    <div id="top-bar">
+        <div class="stat stat-coins">💰 <span id="coins-display">100</span></div>
+        <div class="stat stat-level">Уровень: <span id="level-display">1</span></div>
+        <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+            <span style="font-size: 11px; font-weight: 600; color: #475569;">Опыт (XP)</span>
+            <div id="xp-bar-container">
+                <div id="xp-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Игровое поле -->
+    <div id="beach-area" id="beach-area">
+        <div class="sea"></div>
+        <!-- Сюда JS будет добавлять постройки и туристов -->
+    </div>
+
+    <!-- Магазин построек -->
+    <div id="shop-panel">
+        <h3>Магазин Курорта</h3>
+        <div id="shop-items-container"></div>
+    </div>
+</div>
+
+<script>
+    // Состояние игры
+    let gameState = {
+        coins: 120,
+        level: 1,
+        xp: 0,
+        xpNeeded: 100,
+        buildings: {
+            sunbed: { id: 'sunbed', name: 'Шезлонг', cost: 50, income: 2, reqLvl: 1, icon: '🏖️', count: 0 },
+            icecream: { id: 'icecream', name: 'Мороженое', cost: 150, income: 8, reqLvl: 2, icon: '🍦', count: 0 },
+            surf: { id: 'surf', name: 'Серфинг', cost: 400, income: 25, reqLvl: 3, icon: '🏄‍♂️', count: 0 },
+            bar: { id: 'bar', name: 'Пляжный Бар', cost: 1000, income: 75, reqLvl: 5, icon: '🍹', count: 0 }
+        }
+    };
+
+    // Загрузка из localStorage (если есть)
+    if(localStorage.getItem('beach_farm_save')) {
+        try {
+            gameState = JSON.parse(localStorage.getItem('beach_farm_save'));
+        } catch(e) { console.log("Ошибка загрузки сохранения"); }
+    }
+
+    const beachArea = document.getElementById('beach-area');
+
+    function saveGame() {
+        localStorage.setItem('beach_farm_save', JSON.stringify(gameState));
+    }
+
+    function updateUI() {
+        document.getElementById('coins-display').innerText = Math.floor(gameState.coins);
+        document.getElementById('level-display').innerText = gameState.level;
+        
+        const xpPct = (gameState.xp / gameState.xpNeeded) * 100;
+        document.getElementById('xp-bar').style.width = `${Math.min(xpPct, 100)}%`;
+
+        renderShop();
+    }
+
+    function addXP(amount) {
+        gameState.xp += amount;
+        if(gameState.xp >= gameState.xpNeeded) {
+            gameState.xp -= gameState.xpNeeded;
+            gameState.level += 1;
+            gameState.xpNeeded = Math.floor(gameState.xpNeeded * 1.5);
+            createFloatingText(450, 150, "УРОВЕНЬ АП! 🎉", "#1d4ed8");
+        }
+        updateUI();
+        saveGame();
+    }
+
+    function renderShop() {
+        const container = document.getElementById('shop-items-container');
+        container.innerHTML = '';
+
+        Object.values(gameState.buildings).forEach(b => {
+            const itemEl = document.createElement('div');
+            itemEl.className = `shop-item ${gameState.level < b.reqLvl ? 'locked' : ''}`;
+            
+            if(gameState.level < b.reqLvl) {
+                itemEl.innerHTML = `
+                    <div class="shop-icon">${b.icon}</div>
+                    <div class="shop-info">
+                        <div class="shop-name">${b.name} (${b.count})</div>
+                    </div>
+                    <div class="lock-text">Ур. ${b.reqLvl}</div>
+                `;
+            } else {
+                const canBuy = gameState.coins >= b.cost;
+                itemEl.innerHTML = `
+                    <div class="shop-icon">${b.icon}</div>
+                    <div class="shop-info">
+                        <div class="shop-name">${b.name} (${b.count})</div>
+                        <div class="shop-cost">💰 ${b.cost}</div>
+                        <div class="shop-income">📈 +${b.income}/сек</div>
+                    </div>
+                    <button class="buy-btn" ${canBuy ? '' : 'disabled'} onclick="buyBuilding('${b.id}')">Купить</button>
+                `;
+            }
+            container.appendChild(itemEl);
+        });
+    }
+
+    window.buyBuilding = function(id) {
+        const b = gameState.buildings[id];
+        if(gameState.coins >= b.cost && gameState.level >= b.reqLvl) {
+            gameState.coins -= b.cost;
+            b.count += 1;
+            
+            // Логика удорожания в стиле классических ферм
+            b.cost = Math.floor(b.cost * 1.25); 
+            
+            spawnBuildingVisual(b.icon);
+            addXP(Math.floor(b.cost * 0.1));
+            updateUI();
+        }
+    }
+
+    // Визуальное отображение построек на поле (случайное место на песке)
+    function spawnBuildingVisual(icon) {
+        const el = document.createElement('div');
+        el.className = 'placed-item';
+        el.innerText = icon;
+        
+        // Ограничиваем зону песка (нижняя часть экрана, не залезая на магазин)
+        const x = Math.random() * 500 + 30; 
+        const y = Math.random() * 250 + 280; 
+        
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        
+        // Клик по зданию дает мгновенный мелкий бонус
+        el.onclick = (e) => {
+            gameState.coins += 1;
+            createFloatingText(e.clientX - beachArea.getBoundingClientRect().left, e.clientY - beachArea.getBoundingClientRect().top, "+1 💰");
+            updateUI();
+        };
+
+        beachArea.appendChild(el);
+    }
+
+    function createFloatingText(x, y, text, color = '#15803d') {
+        const el = document.createElement('div');
+        el.className = 'floating-text';
+        el.innerText = text;
+        el.style.left = `${x}px`;
+        el.style.top = `${y}px`;
+        el.style.color = color;
+        beachArea.appendChild(el);
+        setTimeout(() => el.remove(), 800);
+    }
+
+    // Спавн случайных туристов
+    const guestIcons = ['🧑‍🦱', '👩‍🦰', '🕶️', '👙', '👶', '👴'];
+    function spawnGuest() {
+        if (document.querySelectorAll('.guest').length > 5) return; // Чтобы не спамить
+
+        const guest = document.createElement('div');
+        guest.className = 'guest';
+        guest.innerText = guestIcons[Math.floor(Math.random() * guestIcons.length)];
+        
+        const x = Math.random() * 550 + 20;
+        const y = Math.random() * 100 + 180; // Ближе к кромке воды
+        
+        guest.style.left = `${x}px`;
+        guest.style.top = `${y}px`;
+
+        guest.onclick = (e) => {
+            const bonusCoins = gameState.level * 5;
+            const bonusXP = 10;
+            gameState.coins += bonusCoins;
+            createFloatingText(x, y, `+${bonusCoins} 💰`, '#b45309');
+            addXP(bonusXP);
+            guest.remove();
+        };
+
+        beachArea.appendChild(guest);
+
+        // Турист уходит через 8 секунд, если по нему не кликнули
+        setTimeout(() => { if(guest.parentNode) guest.remove(); }, 8000);
+    }
+
+    // Игровой цикл пассивного дохода (каждую секунду)
+    setInterval(() => {
+        let totalIncome = 0;
+        Object.values(gameState.buildings).forEach(b => {
+            totalIncome += b.count * b.income;
+        });
+
+        if(totalIncome > 0) {
+            gameState.coins += totalIncome;
+            updateUI();
+            
+            // Раз в секунду показываем суммарный доход текстом в случайном месте
+            if(Math.random() > 0.4) {
+                createFloatingText(300, 120, `+${totalIncome} 💰`);
+            }
+        }
+    }, 1000);
+
+    // Интервал для появления гостей (каждые 4 секунды шанс спавна)
+    setInterval(() => {
+        if(Math.random() > 0.3) spawnGuest();
+    }, 4000);
+
+    // Восстановление построек при старте из сейва
+    function init() {
+        Object.values(gameState.buildings).forEach(b => {
+            for(let i = 0; i < b.count; i++) {
+                spawnBuildingVisual(b.icon);
+            }
+        });
+        updateUI();
+    }
+
+    init();
+</script>
+<script src="https://dmamax.netlify.app/legal-module.js"></script>
+
+</body>
+</html>
+
